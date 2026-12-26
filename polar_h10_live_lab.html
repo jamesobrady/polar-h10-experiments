@@ -66,7 +66,7 @@ $('pitch').textContent=pitch.toFixed(1);$('roll').textContent=roll.toFixed(1);$(
 accHistory.push(x);if(accHistory.length>900)accHistory.shift();draw('acc',accHistory,'#51d6a2',1000);
 }}}
 async function command(bytes){await cp.writeValue(new Uint8Array(bytes))}
-async function stopStream(){if(streamType){try{await command([3,streamType])}catch(e){}}streamType=null}
+async function stopStream(){err('');if(!cp){err('Not connected to the Polar PMD control point.');return}const active=streamType;streamType=null;try{if(active===0||active===2){await command([3,active]);$('status').textContent='Stop requested for '+(active===0?'ECG':'accelerometer')+'; waiting for device response';}else{await command([3,0]);await new Promise(r=>setTimeout(r,180));await command([3,2]);$('status').textContent='Stop requested for ECG and accelerometer';}}catch(e){err('Stop stream command failed: '+e.message);$('status').textContent='Stop command failed'}$('stopBtn').disabled=true;}
 async function startECG(){err('');try{await stopStream();await command([2,0,0,1,130,0,1,1,14,0]);streamType=0;$('status').textContent='ECG requested; waiting for PMD response/data';}catch(e){err('ECG start failed: '+e.message)}}
 async function startACC(){err('');try{await stopStream();await command([2,2,2,1,4,0,0,1,50,0,1,1,16,0]);streamType=2;$('status').textContent='Accelerometer requested; waiting for PMD response/data';}catch(e){err('Accelerometer start failed: '+e.message)}}
 async function connect(){err('');if(!navigator.bluetooth){err('Web Bluetooth unavailable. Use Chrome/Edge on Android or desktop and an HTTPS page.');return}
