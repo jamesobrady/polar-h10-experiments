@@ -63,9 +63,9 @@ if(type===2){if((frame&0x80)!==0){err('ACC delta-compressed frame received; this
 while(idx+bytes*3<=d.byteLength){let x=val(idx),y=val(idx+bytes),z=val(idx+bytes*2);idx+=bytes*3;
 let g=1000; // H10 ACC values are milli-g
 $('ax').textContent=x;$('ay').textContent=y;$('az').textContent=z;
-let pitch=Math.atan2(-x,Math.sqrt(y*y+z*z))*180/Math.PI,roll=Math.atan2(y,z)*180/Math.PI;latestPitch=pitch;latestRoll=roll;
+let pitch=Math.atan2(-x,Math.sqrt(y*y+z*z))*180/Math.PI,roll=Math.atan2(y,-z)*180/Math.PI;latestPitch=pitch;latestRoll=roll;
 $('pitch').textContent=pitch.toFixed(1);$('roll').textContent=roll.toFixed(1);$('mag').textContent=(Math.sqrt(x*x+y*y+z*z)/g).toFixed(2);$('uprightBtn').disabled=false;
-let rp=pitchRef===null?pitch:pitch-pitchRef,rr=rollRef===null?roll:roll-rollRef;$('relPitch').textContent=rp.toFixed(1);$('relRoll').textContent=rr.toFixed(1);pitchHistory.push(rp);rollHistory.push(rr);if(pitchHistory.length>900){pitchHistory.shift();rollHistory.shift()}drawAngles();
+let rp=pitchRef===null?pitch:pitch-pitchRef,rr=rollRef===null?roll:roll-rollRef;rp=((rp+180)%360+360)%360-180;rr=((rr+180)%360+360)%360-180;$('relPitch').textContent=rp.toFixed(1);$('relRoll').textContent=rr.toFixed(1);pitchHistory.push(rp);rollHistory.push(rr);if(pitchHistory.length>900){pitchHistory.shift();rollHistory.shift()}drawAngles();
 accHistory.push(x);if(accHistory.length>900)accHistory.shift();draw('acc',accHistory,'#51d6a2',1000);
 }}}
 async function command(bytes){await cp.writeValue(new Uint8Array(bytes))}
