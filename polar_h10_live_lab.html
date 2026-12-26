@@ -18,7 +18,7 @@ label{color:var(--muted);font-size:.9rem}select{background:#111923;color:var(--t
 </style>
 </head>
 <body><main>
-<header><h1>Polar H10 Live Lab</h1><p>Heart rate · ECG · 3-axis acceleration · orientation estimate</p><p class="small">Build 3 · PMD ACC settings and live frame diagnostics</p></header>
+<header><h1>Polar H10 Live Lab</h1><p>Heart rate · ECG · 3-axis acceleration · orientation estimate</p><p class="small">Build 5 · body pitch and lateral tilt using chest-strap gravity axes</p></header>
 <section class="panel">
 <div class="status"><span id="dot" class="dot"></span><span id="status">Not connected</span></div>
 <button id="connect">Connect Polar H10</button><button id="disconnect" class="secondary" disabled>Disconnect</button>
@@ -39,7 +39,7 @@ label{color:var(--muted);font-size:.9rem}select{background:#111923;color:var(--t
 <section class="panel"><h2>Accelerometer & orientation</h2><div class="cards">
 <div class="metric"><strong id="ax">--</strong><span>X (milli-g)</span></div><div class="metric"><strong id="ay">--</strong><span>Y (milli-g)</span></div><div class="metric"><strong id="az">--</strong><span>Z (milli-g)</span></div>
 <div class="metric"><strong id="pitch">--</strong><span>Pitch (°)</span></div><div class="metric"><strong id="roll">--</strong><span>Roll (°)</span></div><div class="metric"><strong id="relPitch">--</strong><span>Pitch from upright (°)</span></div><div class="metric"><strong id="relRoll">--</strong><span>Roll from upright (°)</span></div><div class="metric"><strong id="mag">--</strong><span>Acceleration magnitude (g)</span></div>
-</div><button id="uprightBtn" class="secondary" disabled>I’m sitting upright — set reference</button><p id="referenceStatus" class="small">Reference not set. Sit in your normal upright position and press the button to zero relative pitch and roll.</p><canvas id="acc" width="900" height="220"></canvas><p class="small">Acceleration X trace. Pitch and roll are gravity-vector estimates and work best when still.</p><h3>Pitch & roll over time</h3><canvas id="angles" width="900" height="220"></canvas><p class="small"><span style="color:#ff4d6d">━ Pitch</span> &nbsp; <span style="color:#51d6a2">━ Roll</span> · Relative to the captured upright reference when set. Graph autoscale follows the angle values.</p><p class="small">Dynamic movement and strap placement affect angles; this is a sensor orientation estimate, not a calibrated body-position system.</p></section>
+</div><button id="uprightBtn" class="secondary" disabled>I’m sitting upright — set reference</button><p id="referenceStatus" class="small">Reference not set. Sit in your normal upright position and press the button to zero relative pitch and roll.</p><canvas id="acc" width="900" height="220"></canvas><p class="small">Acceleration X trace. Torso pitch is estimated in the strap’s forward/back plane; lateral tilt uses the cross-axis gravity component and avoids the ±180° flip caused by atan2(Y,−Z) during forward bending.</p><h3>Pitch & roll over time</h3><canvas id="angles" width="900" height="220"></canvas><p class="small"><span style="color:#ff4d6d">━ Pitch</span> &nbsp; <span style="color:#51d6a2">━ Roll</span> · Relative to the captured upright reference when set. Graph autoscale follows the angle values.</p><p class="small">Dynamic movement and strap placement affect angles; this is a sensor orientation estimate, not a calibrated body-position system.</p></section>
 </main>
 <script>
 const HR='0000180d-0000-1000-8000-00805f9b34fb', HRM='00002a37-0000-1000-8000-00805f9b34fb';
@@ -63,7 +63,7 @@ if(type===2){if((frame&0x80)!==0){err('ACC delta-compressed frame received; this
 while(idx+bytes*3<=d.byteLength){let x=val(idx),y=val(idx+bytes),z=val(idx+bytes*2);idx+=bytes*3;
 let g=1000; // H10 ACC values are milli-g
 $('ax').textContent=x;$('ay').textContent=y;$('az').textContent=z;
-let pitch=Math.atan2(-x,Math.sqrt(y*y+z*z))*180/Math.PI,roll=Math.atan2(y,-z)*180/Math.PI;latestPitch=pitch;latestRoll=roll;
+let pitch=Math.atan2(z,-x)*180/Math.PI;\n// H10 chest strap lies horizontally across the torso. Z changes with forward/back bending, so using atan2(Y,-Z) for roll falsely flips near 180°. Lateral tilt is the Y component against the combined X/Z gravity plane.\nlet roll=Math.atan2(y,Math.sqrt(x*x+z*z))*180/Math.PI;latestPitch=pitch;latestRoll=roll;
 $('pitch').textContent=pitch.toFixed(1);$('roll').textContent=roll.toFixed(1);$('mag').textContent=(Math.sqrt(x*x+y*y+z*z)/g).toFixed(2);$('uprightBtn').disabled=false;
 let rp=pitchRef===null?pitch:pitch-pitchRef,rr=rollRef===null?roll:roll-rollRef;rp=((rp+180)%360+360)%360-180;rr=((rr+180)%360+360)%360-180;$('relPitch').textContent=rp.toFixed(1);$('relRoll').textContent=rr.toFixed(1);pitchHistory.push(rp);rollHistory.push(rr);if(pitchHistory.length>900){pitchHistory.shift();rollHistory.shift()}drawAngles();
 accHistory.push(x);if(accHistory.length>900)accHistory.shift();draw('acc',accHistory,'#51d6a2',1000);
