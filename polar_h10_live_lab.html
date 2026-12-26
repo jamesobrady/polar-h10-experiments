@@ -18,13 +18,13 @@ label{color:var(--muted);font-size:.9rem}select{background:#111923;color:var(--t
 </style>
 </head>
 <body><main>
-<header><h1>Polar H10 Live Lab</h1><p>Heart rate · ECG · 3-axis acceleration · orientation estimate</p><p class="small">Build 6 · upright-relative torso pitch and lateral tilt</p></header>
+<header><h1>Polar H10 Live Lab</h1><p>Heart rate · ECG · 3-axis acceleration · orientation estimate</p><p class="small">Build 7 · concurrent ECG/ACC · upright-relative torso pitch and lateral tilt</p></header>
 <section class="panel">
 <div class="status"><span id="dot" class="dot"></span><span id="status">Not connected</span></div>
 <button id="connect">Connect Polar H10</button><button id="disconnect" class="secondary" disabled>Disconnect</button>
 <button id="ecgBtn" class="secondary" disabled>Start ECG</button><button id="accBtn" class="secondary" disabled>Start accelerometer</button>
 <button id="stopBtn" class="secondary" disabled>Stop streams</button>
-<div class="small">Choose your H10 in the Bluetooth picker. ECG and accelerometer streams are started separately; the strap may only allow one stream at a time.</div>
+<div class="small">Choose your H10 in the Bluetooth picker. Start ECG and accelerometer separately; leave both running together if the H10 accepts concurrent streams. Heart rate runs independently.</div>
 <div id="error" class="error"></div>
 </section>
 <section class="panel"><h2>Heart rate</h2><div class="cards">
@@ -50,7 +50,7 @@ label{color:var(--muted);font-size:.9rem}select{background:#111923;color:var(--t
 const HR='0000180d-0000-1000-8000-00805f9b34fb', HRM='00002a37-0000-1000-8000-00805f9b34fb';
 const BAT='0000180f-0000-1000-8000-00805f9b34fb', BATL='00002a19-0000-1000-8000-00805f9b34fb';
 const PMD='fb005c80-02e7-f387-1cad-8acd2d8df0c8', CP='fb005c81-02e7-f387-1cad-8acd2d8df0c8', DATA='fb005c82-02e7-f387-1cad-8acd2d8df0c8';
-let dev, server, hrChar, cp, dataChar, latestHR=null, hrValues=[], rrValues=[], ecgSamples=[], accHistory=[], pitchHistory=[], rollHistory=[], streamType=null, pitchRef=null, rollRef=null, latestPitch=null, latestRoll=null, walkActive=false, walkStarted=0, walkLog=[];
+let dev, server, hrChar, cp, dataChar, latestHR=null, hrValues=[], rrValues=[], ecgSamples=[], accHistory=[], pitchHistory=[], rollHistory=[], streamTypes=new Set(), pitchRef=null, rollRef=null, latestPitch=null, latestRoll=null, walkActive=false, walkStarted=0, walkLog=[];
 const $=id=>document.getElementById(id);
 function status(s,on=false){$('status').textContent=s;$('dot').classList.toggle('on',on);$('connect').disabled=on;$('disconnect').disabled=!on;$('ecgBtn').disabled=!on;$('accBtn').disabled=!on;$('stopBtn').disabled=!on}
 function err(s){$('error').textContent=s||''}
@@ -58,7 +58,7 @@ function signed24(d,i){let n=d.getUint8(i)|(d.getUint8(i+1)<<8)|(d.getUint8(i+2)
 function signed16(d,i){let n=d.getUint16(i,true);return n&0x8000?n-0x10000:n}
 function draw(canvasId,arr,color,scale){let c=$(canvasId),ctx=c.getContext('2d'),w=c.width,h=c.height;ctx.clearRect(0,0,w,h);ctx.strokeStyle='#263646';ctx.lineWidth=1;for(let y=0;y<h;y+=44){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke()}if(arr.length<2)return;ctx.strokeStyle=color;ctx.lineWidth=1.6;ctx.beginPath();let start=Math.max(0,arr.length-w);for(let i=start;i<arr.length;i++){let x=i-start,y=h/2-(arr[i]/scale)*(h*.42);i===start?ctx.moveTo(x,y):ctx.lineTo(x,y)}ctx.stroke()}
 function drawAngles(){let c=$('angles'),ctx=c.getContext('2d'),w=c.width,h=c.height;ctx.clearRect(0,0,w,h);ctx.strokeStyle='#263646';ctx.lineWidth=1;for(let y=0;y<h;y+=44){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke()}let all=pitchHistory.concat(rollHistory);if(all.length<2)return;let min=Math.min(-5,...all),max=Math.max(5,...all),range=Math.max(10,max-min);function line(arr,color){if(arr.length<2)return;ctx.strokeStyle=color;ctx.lineWidth=1.8;ctx.beginPath();let start=Math.max(0,arr.length-w);for(let i=start;i<arr.length;i++){let x=i-start,y=h-((arr[i]-min)/range)*h;i===start?ctx.moveTo(x,y):ctx.lineTo(x,y)}ctx.stroke()}line(pitchHistory,'#ff4d6d');line(rollHistory,'#51d6a2')}
-$('uprightBtn').onclick=()=>{if(latestPitch===null||latestRoll===null){$('referenceStatus').textContent='Waiting for live accelerometer angle values.';return}pitchRef=latestPitch;rollRef=latestRoll;$('referenceStatus').textContent='Standing upright reference captured. Relative pitch/roll now zeroed to this posture.';$('relPitch').textContent='0.0';$('relRoll').textContent='0.0';pitchHistory=[];rollHistory=[];drawAngles();$('walkStart').disabled=!streamType||walkActive};
+$('uprightBtn').onclick=()=>{if(latestPitch===null||latestRoll===null){$('referenceStatus').textContent='Waiting for live accelerometer angle values.';return}pitchRef=latestPitch;rollRef=latestRoll;$('referenceStatus').textContent='Standing upright reference captured. Relative pitch/roll now zeroed to this posture.';$('relPitch').textContent='0.0';$('relRoll').textContent='0.0';pitchHistory=[];rollHistory=[];drawAngles();$('walkStart').disabled=!streamTypes.has(2)||walkActive};
 function updateWalkStats(){if(!walkLog.length)return;let p=walkLog.map(x=>x.pitch),r=walkLog.map(x=>Math.abs(x.roll)),avg=p.reduce((a,b)=>a+b,0)/p.length,forward=p.filter(x=>x< -8).length/p.length*100;let peak=Math.min(0,...p);$('walkSamples').textContent=walkLog.length;$('walkPitchAvg').textContent=avg.toFixed(1);$('walkForwardPct').textContent=forward.toFixed(1)+'%';$('walkPitchMax').textContent=Math.abs(peak).toFixed(1);$('walkRollAvg').textContent=(r.reduce((a,b)=>a+b,0)/r.length).toFixed(1)}
 $('walkStart').onclick=()=>{if(pitchRef===null||rollRef===null){$('walkStatus').textContent='Capture your standing upright reference first.';return}walkLog=[];walkActive=true;walkStarted=Date.now();$('walkStart').disabled=true;$('walkEnd').disabled=false;$('walkStatus').textContent='Monitoring active. Keep the H10 in its normal chest-strap position throughout your walk.';updateWalkStats()};
 $('walkEnd').onclick=()=>{walkActive=false;$('walkStart').disabled=!(streamType&&pitchRef!==null);$('walkEnd').disabled=true;$('walkStatus').textContent='Walk session ended. CSV export started.';exportWalkCSV()};
@@ -75,7 +75,7 @@ $('ax').textContent=x;$('ay').textContent=y;$('az').textContent=z;
 // Chest strap axes: X is the dominant gravity axis upright; Z tracks forward/back bend and Y tracks side tilt.
 let pitch=Math.atan2(z,Math.sqrt(x*x+y*y))*180/Math.PI;
 let roll=Math.atan2(y,Math.sqrt(x*x+z*z))*180/Math.PI;
-latestPitch=pitch;latestRoll=roll;$('walkStart').disabled=!(pitchRef!==null&&!walkActive&&streamType===2);
+latestPitch=pitch;latestRoll=roll;$('walkStart').disabled=!(pitchRef!==null&&!walkActive&&streamTypes.has(2));
 $('pitch').textContent=pitch.toFixed(1);$('roll').textContent=roll.toFixed(1);$('mag').textContent=(Math.sqrt(x*x+y*y+z*z)/g).toFixed(2);$('uprightBtn').disabled=false;
 // Relative to the captured upright posture; these are torso tilt angles, not full Euler rotations.
 let rp=pitchRef===null?0:pitch-pitchRef,rr=rollRef===null?0:roll-rollRef;
@@ -83,9 +83,9 @@ rp=((rp+180)%360+360)%360-180;rr=((rr+180)%360+360)%360-180;$('relPitch').textCo
 accHistory.push(x);if(accHistory.length>900)accHistory.shift();draw('acc',accHistory,'#51d6a2',1000);
 }}}
 async function command(bytes){await cp.writeValue(new Uint8Array(bytes))}
-async function stopStream(){err('');if(!cp){err('Not connected to the Polar PMD control point.');return}const active=streamType;streamType=null;try{if(active===0||active===2){await command([3,active]);$('status').textContent='Stop requested for '+(active===0?'ECG':'accelerometer')+'; waiting for device response';}else{await command([3,0]);await new Promise(r=>setTimeout(r,180));await command([3,2]);$('status').textContent='Stop requested for ECG and accelerometer';}}catch(e){err('Stop stream command failed: '+e.message);$('status').textContent='Stop command failed'}$('stopBtn').disabled=true;}
-async function startECG(){err('');try{await stopStream();await command([2,0,0,1,130,0,1,1,14,0]);streamType=0;$('status').textContent='ECG requested; waiting for PMD response/data';}catch(e){err('ECG start failed: '+e.message)}}
-async function startACC(){err('');try{await stopStream();await command([2,2,2,1,4,0,0,1,50,0,1,1,16,0]);streamType=2;$('status').textContent='Accelerometer requested; waiting for PMD response/data';$('walkStart').disabled=pitchRef===null;}catch(e){err('Accelerometer start failed: '+e.message)}}
+async function stopStream(){err('');if(!cp){err('Not connected to the Polar PMD control point.');return}undefined}
+async function startECG(){err('');try{await command([2,0,0,1,130,0,1,1,14,0]);streamTypes.add(0);$('status').textContent='ECG running/requested; accelerometer can be started too.';}catch(e){err('ECG start failed: '+e.message)}}
+async function startACC(){err('');try{await command([2,2,2,1,4,0,0,1,50,0,1,1,16,0]);streamTypes.add(2);$('status').textContent='Accelerometer running/requested; ECG can run alongside.';$('walkStart').disabled=pitchRef===null;}catch(e){err('Accelerometer start failed: '+e.message)}}
 async function connect(){err('');if(!navigator.bluetooth){err('Web Bluetooth unavailable. Use Chrome/Edge on Android or desktop and an HTTPS page.');return}
 try{status('Pick Polar H10…');dev=await navigator.bluetooth.requestDevice({filters:[{services:[HR]}],optionalServices:[BAT,PMD]});dev.addEventListener('gattserverdisconnected',()=>status('Disconnected'));server=await dev.gatt.connect();
 let hs=await server.getPrimaryService(HR);hrChar=await hs.getCharacteristic(HRM);await hrChar.startNotifications();hrChar.addEventListener('characteristicvaluechanged',hrHandler);
