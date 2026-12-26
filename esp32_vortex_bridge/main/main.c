@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <string.h>
+#include <inttypes.h>
 #include "nvs_flash.h"
 #include "esp_log.h"
 #include "esp_nimble_hci.h"
@@ -11,6 +12,7 @@
 #include "services/gap/ble_svc_gap.h"
 #include "services/gatt/ble_svc_gatt.h"
 #include "store/config/ble_store_config.h"
+#include "store/util/ble_store_util.h"
 
 static const char *TAG = "VORTEX_SCAN";
 static uint8_t own_addr_type;
