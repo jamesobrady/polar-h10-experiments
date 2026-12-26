@@ -18,7 +18,7 @@ label{color:var(--muted);font-size:.9rem}select{background:#111923;color:var(--t
 </style>
 </head>
 <body><main>
-<header><h1>Polar H10 Live Lab</h1><p>Heart rate · ECG · 3-axis acceleration · orientation estimate</p></header>
+<header><h1>Polar H10 Live Lab</h1><p>Heart rate · ECG · 3-axis acceleration · orientation estimate</p><p class="small">Build 3 · PMD ACC settings and live frame diagnostics</p></header>
 <section class="panel">
 <div class="status"><span id="dot" class="dot"></span><span id="status">Not connected</span></div>
 <button id="connect">Connect Polar H10</button><button id="disconnect" class="secondary" disabled>Disconnect</button>
@@ -56,8 +56,8 @@ function hrHandler(e){let d=e.target.value,flags=d.getUint8(0),i=1,bpm;if(flags&
 $('bpm').textContent=bpm;hrValues.push(bpm);if(hrValues.length>1200)hrValues.shift();$('avg').textContent=Math.round(hrValues.reduce((a,b)=>a+b,0)/hrValues.length);$('max').textContent=Math.max(...hrValues);
 if(flags&8)i+=2;if(flags&16){while(i+1<d.byteLength){let rr=d.getUint16(i,true)*1000/1024;i+=2;rrValues.push(rr);if(rrValues.length>60)rrValues.shift();$('rr').textContent=Math.round(rr);if(rrValues.length>1){let diffs=[];for(let j=1;j<rrValues.length;j++)diffs.push(rrValues[j]-rrValues[j-1]);$('hrv').textContent=Math.round(Math.sqrt(diffs.reduce((a,b)=>a+b*b,0)/diffs.length))}}}}
 function dataHandler(e){let d=e.target.value;if(d.byteLength<10)return;let type=d.getUint8(0),frame=d.getUint8(9),fmt=frame&0x7f,idx=10;
-if(type===0){if((frame&0x80)!==0){err('ECG delta-compressed frame received; this build expects raw frame type 0');return}if(fmt!==0){err('Unexpected ECG frame type '+fmt+' (expected raw type 0)');return}let bytes=3;while(idx+bytes<=d.byteLength){let v=signed24(d,idx);ecgSamples.push(v);idx+=bytes}if(ecgSamples.length>1800)ecgSamples=ecgSamples.slice(-1800);draw('ecg',ecgSamples,'#ff4d6d',1500)}
-if(type===2){if((frame&0x80)!==0){err('ACC delta-compressed frame received; this build expects raw frame type 1');return}if(fmt!==1){err('Unexpected ACC frame type '+fmt+' (expected raw type 1)');return}let bytes=2;function val(pos){return signed16(d,pos)}
+if(type===0){if((frame&0x80)!==0){err('ECG delta-compressed frame received; this build expects raw frame type 0');return}if(fmt!==0){err('Unexpected ECG frame type '+fmt+' (expected raw type 0)');return}let bytes=3;while(idx+bytes<=d.byteLength){let v=signed24(d,idx);ecgSamples.push(v);idx+=bytes}if(ecgSamples.length>1800)ecgSamples=ecgSamples.slice(-1800);let recent=ecgSamples.slice(-500),peak=Math.max(100,...recent.map(v=>Math.abs(v)));draw('ecg',ecgSamples,'#ff4d6d',peak*1.15)}
+if(type===2){if((frame&0x80)!==0){err('ACC delta-compressed frame received; this build expects raw frame type 1');return}if(fmt!==1){err('ACC frame type '+fmt+' not supported; expected 1. Raw notification bytes: '+Array.from(new Uint8Array(d.buffer)).slice(0,24).map(x=>x.toString(16).padStart(2,'0')).join(' '));return}let bytes=2;function val(pos){return signed16(d,pos)}
 while(idx+bytes*3<=d.byteLength){let x=val(idx),y=val(idx+bytes),z=val(idx+bytes*2);idx+=bytes*3;
 let g=1000; // H10 ACC values are milli-g
 $('ax').textContent=x;$('ay').textContent=y;$('az').textContent=z;
@@ -68,7 +68,7 @@ accHistory.push(x);if(accHistory.length>900)accHistory.shift();draw('acc',accHis
 async function command(bytes){await cp.writeValue(new Uint8Array(bytes))}
 async function stopStream(){if(streamType){try{await command([3,streamType])}catch(e){}}streamType=null}
 async function startECG(){err('');try{await stopStream();await command([2,0,0,1,130,0,1,1,14,0]);streamType=0;$('status').textContent='ECG requested; waiting for PMD response/data';}catch(e){err('ECG start failed: '+e.message)}}
-async function startACC(){err('');try{await stopStream();await command([2,2,0,1,50,0,1,1,16,0,2,1,4,0]);streamType=2;$('status').textContent='Accelerometer requested; waiting for PMD response/data';}catch(e){err('Accelerometer start failed: '+e.message)}}
+async function startACC(){err('');try{await stopStream();await command([2,2,2,1,4,0,0,1,50,0,1,1,16,0]);streamType=2;$('status').textContent='Accelerometer requested; waiting for PMD response/data';}catch(e){err('Accelerometer start failed: '+e.message)}}
 async function connect(){err('');if(!navigator.bluetooth){err('Web Bluetooth unavailable. Use Chrome/Edge on Android or desktop and an HTTPS page.');return}
 try{status('Pick Polar H10…');dev=await navigator.bluetooth.requestDevice({filters:[{services:[HR]}],optionalServices:[BAT,PMD]});dev.addEventListener('gattserverdisconnected',()=>status('Disconnected'));server=await dev.gatt.connect();
 let hs=await server.getPrimaryService(HR);hrChar=await hs.getCharacteristic(HRM);await hrChar.startNotifications();hrChar.addEventListener('characteristicvaluechanged',hrHandler);
