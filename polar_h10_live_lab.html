@@ -106,13 +106,13 @@ $('walkStart').onclick=()=>{if(pitchRef===null||rollRef===null){$('walkStatus').
 $('walkEnd').onclick=()=>{walkActive=false;$('walkStart').disabled=!(streamTypes.has(2)&&pitchRef!==null);$('walkEnd').disabled=true;$('walkStatus').textContent='Walk session ended. CSV export started.';exportWalkCSV()};
 function exportWalkCSV(){if(!walkLog.length){$('walkStatus').textContent='No walk samples captured; start the accelerometer stream and try again.';return}let rows=['elapsed_seconds,relative_pitch_deg,relative_roll_deg,acceleration_magnitude_g,heart_rate_bpm,cadence_spm_estimate,detected_step_peaks'];for(let x of walkLog)rows.push([x.t.toFixed(2),x.pitch.toFixed(2),x.roll.toFixed(2),x.mag.toFixed(3),x.hr===null?'':x.hr,x.cadence||'',x.steps].join(','));let blob=new Blob([rows.join('\n')],{type:'text/csv'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='polar_h10_walk_posture_'+new Date().toISOString().replace(/[:.]/g,'-')+'.csv';a.click();URL.revokeObjectURL(url);updateWalkStats()};
 function compareRR(){
- let h=h10RRExport,e=ecgRRs, i=0,j=0,matched=0,errors=[];
+ let h=h10RRExport.slice(-120),e=ecgRRs, i=0,j=0,matched=0,errors=[];
  while(i<h.length&&j<e.length){let d=e[j]-h[i];if(Math.abs(d)<=80){matched++;errors.push(Math.abs(d));i++;j++}else if(d>80)i++;else j++}
  $('cmpH10N').textContent=h.length;$('cmpECGN').textContent=e.length;$('cmpMatched').textContent=matched;
  let denom=Math.min(h.length,e.length);$('cmpPct').textContent=denom?(matched/denom*100).toFixed(1)+'%':'--';
  $('cmpMiss').textContent=Math.max(0,h.length-matched);$('cmpExtra').textContent=Math.max(0,e.length-matched);
  $('cmpErr').textContent=errors.length?(errors.reduce((a,b)=>a+b,0)/errors.length).toFixed(1):'--';
- $('cmpNote').textContent='Ordered greedy interval match within ±80 ms; H10 and ECG recordings may start/end at different beats. This is interval agreement, not beat-by-beat waveform timestamp alignment.';
+ $('cmpNote').textContent='Ordered greedy interval match within ±80 ms, using the latest 120 H10 intervals and current ECG RR window; H10 and ECG recordings may start/end at different beats. This is interval agreement, not beat-by-beat waveform timestamp alignment.';
 }
 $('cmpCsv').onclick=()=>{let rows=['source,index,notification_arrival_seconds,rr_ms'];h10RRExport.forEach((v,i)=>rows.push(['H10_RR',i+1,h10RRArrival[i].toFixed(3),v].join(',')));ecgRRs.forEach((v,i)=>rows.push(['ECG_detector_RR',i+1,'',v].join(',')));downloadText('polar_h10_rr_comparison.csv',rows.join('\n'),'text/csv')};
 function hrHandler(e){let d=e.target.value,flags=d.getUint8(0),i=1,bpm;if(flags&1){bpm=d.getUint16(i,true);i+=2}else bpm=d.getUint8(i++);
